@@ -89,7 +89,10 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback {
 
     @Override
     public void afterEach(final ExtensionContext ctx) {
-        ctx.getStore(MayBeSlow.NAMESPACE).get("watch", Thread.class).interrupt();
+        final Thread watcher = ctx.getStore(MayBeSlow.NAMESPACE).get("watch", Thread.class);
+        if (watcher != null) {
+            watcher.interrupt();
+        }
     }
 
     private static String stateOf(final Thread thread, final String test) {
