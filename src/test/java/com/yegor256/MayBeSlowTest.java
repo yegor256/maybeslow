@@ -14,6 +14,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.platform.engine.discovery.DiscoverySelectors;
+import org.junit.platform.launcher.Launcher;
+import org.junit.platform.launcher.LauncherDiscoveryRequest;
+import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
+import org.junit.platform.launcher.core.LauncherFactory;
+import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
+import org.junit.platform.launcher.listeners.TestExecutionSummary;
 
 /**
  * Test case for {@link MayBeSlow}.
@@ -33,6 +40,23 @@ final class MayBeSlowTest {
     @ExtendWith(MayBeSlow.class)
     void sleepsFewSeconds(final int seconds) {
         Assertions.assertDoesNotThrow(() -> Thread.sleep(seconds * 1000L));
+    }
+
+    @Test
+    void reportsAbortedTestWhenEarlierSetupAborts() {
+        final LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
+            .selectors(DiscoverySelectors.selectClass(AbortedSetupCase.class))
+            .build();
+        final Launcher launcher = LauncherFactory.create();
+        final SummaryGeneratingListener listener = new SummaryGeneratingListener();
+        launcher.registerTestExecutionListeners(listener);
+        launcher.execute(request);
+        final TestExecutionSummary summary = listener.getSummary();
+        Assertions.assertTrue(
+            summary.getTestsFailedCount() == 0L
+                && summary.getTestsAbortedCount() == 1L,
+            summary.getFailures().toString()
+        );
     }
 
     @Test
