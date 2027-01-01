@@ -6,13 +6,19 @@ package com.yegor256;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.apache.log4j.Logger;
 import org.apache.log4j.WriterAppender;
 import org.apache.log4j.spi.LoggingEvent;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Warnings during ordinary and preemptively timed test methods.
@@ -37,6 +43,26 @@ final class MayBeSlowTimeoutTest {
     @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void waitsOnWorker() throws Exception {
         MayBeSlowTimeoutTest.check("waitsOnWorker", false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = "runsParameterized")
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void runsParameterized(final String name) throws Exception {
+        MayBeSlowTimeoutTest.check(name, true);
+    }
+
+    @RepeatedTest(1)
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void runsRepeated() throws Exception {
+        MayBeSlowTimeoutTest.check("runsRepeated", true);
+    }
+
+    @TestFactory
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    Stream<DynamicTest> runsFactory() throws Exception {
+        MayBeSlowTimeoutTest.check("runsFactory", true);
+        return Stream.empty();
     }
 
     private static void check(final String method, final boolean busy) throws Exception {

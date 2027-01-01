@@ -8,7 +8,6 @@ import com.jcabi.log.Logger;
 import java.lang.reflect.Method;
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.extension.AfterEachCallback;
@@ -67,7 +66,7 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback,
     public void beforeEach(final ExtensionContext ctx) {
         final long start = System.currentTimeMillis();
         final String test = MayBeSlow.testOf(ctx);
-        final AtomicReference<Thread> watched = new AtomicReference<>(Thread.currentThread());
+        final Watch watched = new Watch(Thread.currentThread());
         ctx.getStore(MayBeSlow.NAMESPACE).put("watched", watched);
         final Thread watcher = new Thread(
             () -> {
@@ -82,7 +81,7 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback,
                     Logger.warn(
                         MayBeSlow.class,
                         "%s (%[ms]s), please wait...",
-                        MayBeSlow.stateOf(watched.get(), test),
+                        MayBeSlow.stateOf(watched.current(), test),
                         System.currentTimeMillis() - start
                     );
                     ++cycle;
@@ -99,16 +98,25 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback,
         final ReflectiveInvocationContext<Method> method,
         final ExtensionContext ctx
     ) throws Throwable {
-        @SuppressWarnings("unchecked")
-        final AtomicReference<Thread> watched = ctx.getStore(MayBeSlow.NAMESPACE)
-            .get("watched", AtomicReference.class);
-        final Thread previous = watched.get();
-        watched.set(Thread.currentThread());
-        try {
-            invocation.proceed();
-        } finally {
-            watched.set(previous);
-        }
+        MayBeSlow.track(invocation, ctx).proceed();
+    }
+
+    @Override
+    public void interceptTestTemplateMethod(
+        final Invocation<Void> invocation,
+        final ReflectiveInvocationContext<Method> method,
+        final ExtensionContext ctx
+    ) throws Throwable {
+        MayBeSlow.track(invocation, ctx).proceed();
+    }
+
+    @Override
+    public <T> T interceptTestFactoryMethod(
+        final Invocation<T> invocation,
+        final ReflectiveInvocationContext<Method> method,
+        final ExtensionContext ctx
+    ) throws Throwable {
+        return MayBeSlow.track(invocation, ctx).proceed();
     }
 
     @Override
@@ -133,5 +141,11 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback,
             test = String.format("%s[#%d]", test, Integer.parseInt(mtc.group(1)));
         }
         return test;
+    }
+
+    private static <T> Invocation<T> track(
+        final Invocation<T> invocation, final ExtensionContext ctx
+    ) {
+        return ctx.getStore(MayBeSlow.NAMESPACE).get("watched", Watch.class).track(invocation);
     }
 }
