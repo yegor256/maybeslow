@@ -5,13 +5,17 @@
 package com.yegor256;
 
 import com.jcabi.log.Logger;
+import java.lang.reflect.Method;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.InvocationInterceptor;
+import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
 
 /**
  * This class helps mark potentially slow test methods,
@@ -22,7 +26,8 @@ import org.junit.jupiter.api.extension.ExtensionContext;
  *
  * @since 0.1.0
  */
-public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback {
+public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback,
+    InvocationInterceptor {
 
     /**
      * Verbs for each thread state.
@@ -62,7 +67,8 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback {
     public void beforeEach(final ExtensionContext ctx) {
         final long start = System.currentTimeMillis();
         final String test = MayBeSlow.testOf(ctx);
-        final Thread self = Thread.currentThread();
+        final AtomicReference<Thread> watched = new AtomicReference<>(Thread.currentThread());
+        ctx.getStore(MayBeSlow.NAMESPACE).put("watched", watched);
         final Thread watcher = new Thread(
             () -> {
                 long cycle = 1L;
@@ -76,7 +82,7 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback {
                     Logger.warn(
                         MayBeSlow.class,
                         "%s (%[ms]s), please wait...",
-                        MayBeSlow.stateOf(self, test),
+                        MayBeSlow.stateOf(watched.get(), test),
                         System.currentTimeMillis() - start
                     );
                     ++cycle;
@@ -85,6 +91,24 @@ public final class MayBeSlow implements BeforeEachCallback, AfterEachCallback {
         );
         ctx.getStore(MayBeSlow.NAMESPACE).put("watch", watcher);
         watcher.start();
+    }
+
+    @Override
+    public void interceptTestMethod(
+        final Invocation<Void> invocation,
+        final ReflectiveInvocationContext<Method> method,
+        final ExtensionContext ctx
+    ) throws Throwable {
+        @SuppressWarnings("unchecked")
+        final AtomicReference<Thread> watched = ctx.getStore(MayBeSlow.NAMESPACE)
+            .get("watched", AtomicReference.class);
+        final Thread previous = watched.get();
+        watched.set(Thread.currentThread());
+        try {
+            invocation.proceed();
+        } finally {
+            watched.set(previous);
+        }
     }
 
     @Override
